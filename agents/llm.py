@@ -3,7 +3,7 @@ from functools import lru_cache
 
 from langchain_ollama import ChatOllama
 
-DEFAULT_MODEL = "qwen3:0.6b"
+DEFAULT_MODEL = "qwen3:1.7b"
 
 class LLMConfigurationError(Exception):
     pass

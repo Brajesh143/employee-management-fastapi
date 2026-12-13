@@ -30,6 +30,9 @@ def test_attendance_agent_registers_attendance_tools(
         "check_out",
         "get_today_attendance",
         "get_attendance_history",
+        "get_attendance_summary",
+        "request_attendance_correction",
+        "get_attendance_corrections",
     }
 
 
@@ -62,3 +65,39 @@ def test_check_in_tool_uses_attendance_service_for_signed_in_employee(
         source="chatbot",
         notes=None,
     )
+
+
+def test_request_attendance_correction_uses_current_employee(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    employee = Mock(id=7)
+    db = Mock()
+    correction = Mock()
+    create_correction = Mock(return_value=correction)
+    monkeypatch.setattr(attendance_tool_module, "has_permission", lambda *_: True)
+    monkeypatch.setattr(
+        attendance_tool_module.attendance_service,
+        "create_correction",
+        create_correction,
+    )
+    monkeypatch.setattr(
+        attendance_tool_module,
+        "_correction_summary",
+        lambda _: {"id": 13, "employee_id": 7, "status": "Pending"},
+    )
+    tools = {tool.name: tool for tool in AttendanceTool(db, employee).as_tools()}
+
+    result = json.loads(
+        tools["request_attendance_correction"].invoke(
+            {
+                "original_attendance_id": 31,
+                "requested_check_in": "2026-11-25T09:00:00",
+                "reason": "Forgot to check in",
+            }
+        )
+    )
+
+    assert result["status"] == "Pending"
+    create_correction.assert_called_once()
+    assert create_correction.call_args.args == (db, employee)
+    assert create_correction.call_args.kwargs["original_attendance_id"] == 31

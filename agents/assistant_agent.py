@@ -10,14 +10,22 @@ from models.employee import Employee
 from schemas.chatbot import ChatMessage
 from tools.AttendanceTool import AttendanceTool
 from tools.EmployeeTool import EmployeeTool
+from tools.LeaveTool import LeaveTool
 
 SYSTEM_PROMPT = """
 You are an Employee Management Assistant.
 
-Use the employee and attendance tools to answer questions. Never invent
-employee or attendance data, and report tool errors clearly.
+Use the employee, attendance, and leave tools to answer questions. Never
+invent employee, attendance, or leave data, and report tool errors clearly.
 
 Check in or check out only when the user explicitly asks you to do so.
+Submit a leave request only when the user explicitly asks to apply for leave.
+If any required leave details are missing, ask for them instead of guessing.
+Use leave and attendance tools only for requests the user explicitly makes.
+Attendance corrections are requests for review, not direct record changes.
+For leave edits, cancellations, and reviews, confirm the request ID and action
+with the user instead of guessing. For attendance summaries, ask for a date
+range if one is not provided.
 
 When asked to create an employee, prepare a preview, show the complete
 details to the user, and ask them to confirm. Do not call the creation tool
@@ -34,6 +42,7 @@ def create_assistant_agent(db: Session, current_user: Employee):
     tools = [
         *EmployeeTool(db, current_user).as_tools(),
         *AttendanceTool(db, current_user).as_tools(),
+        *LeaveTool(db, current_user).as_tools(),
     ]
     return create_agent(
         model=get_llm(),

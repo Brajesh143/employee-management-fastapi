@@ -17,7 +17,7 @@ def test_chat_request_requires_a_user_message_last() -> None:
         ChatRequest(messages=[ChatMessage(role="assistant", content="Hello")])
 
 
-def test_assistant_agent_registers_employee_and_attendance_tools(
+def test_assistant_agent_registers_employee_attendance_and_leave_tools(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict = {}
@@ -42,6 +42,15 @@ def test_assistant_agent_registers_employee_and_attendance_tools(
         "check_out",
         "get_today_attendance",
         "get_attendance_history",
+        "get_attendance_summary",
+        "request_attendance_correction",
+        "get_attendance_corrections",
+        "create_leave_request",
+        "get_my_leave_requests",
+        "get_my_leave_balance",
+        "update_pending_leave_request",
+        "cancel_leave_request",
+        "review_leave_request",
     }
     assert captured["model"] is not None
     assert captured["system_prompt"] == assistant_agent.SYSTEM_PROMPT
