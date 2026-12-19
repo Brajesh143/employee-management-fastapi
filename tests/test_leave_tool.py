@@ -15,6 +15,9 @@ def test_leave_tools_register_all_selected_actions() -> None:
     assert {tool.name for tool in tools} == {
         "create_leave_request",
         "get_my_leave_requests",
+        "get_leave_requests",
+        "get_employee_leave_balance",
+        "get_leave_report",
         "get_my_leave_balance",
         "update_pending_leave_request",
         "cancel_leave_request",
@@ -141,3 +144,54 @@ def test_update_pending_leave_uses_authorized_scope(
     assert update_leave.call_args.args[:2] == (db, 9)
     assert update_leave.call_args.args[2].reason == "Updated reason"
     assert update_leave.call_args.kwargs["actor_id"] == 7
+
+
+def test_get_leave_report_returns_scoped_summary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = Mock()
+    query = Mock()
+    employee = Mock(id=7)
+    report = {
+        "from_date": date(2026, 12, 1),
+        "to_date": date(2026, 12, 31),
+        "totals": {"requests": 2, "requested_days": 4},
+        "leaves": [],
+    }
+    build_report = Mock(return_value=report)
+    monkeypatch.setattr(leave_tool_module, "has_permission", lambda *_: True)
+    monkeypatch.setattr(
+        leave_tool_module,
+        "employee_scope_query",
+        lambda *_: query,
+    )
+    monkeypatch.setattr(
+        leave_tool_module.leave_crud,
+        "build_leave_report",
+        build_report,
+    )
+    tool = next(
+        tool
+        for tool in LeaveTool(db, employee).as_tools()
+        if tool.name == "get_leave_report"
+    )
+
+    result = json.loads(
+        tool.invoke(
+            {
+                "start_date": "2026-12-01",
+                "end_date": "2026-12-31",
+                "status_filter": "Pending",
+            }
+        )
+    )
+
+    assert result["totals"] == {"requests": 2, "requested_days": 4}
+    build_report.assert_called_once_with(
+        db,
+        query,
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 31),
+        leave_status="Pending",
+        leave_type=None,
+    )

@@ -73,6 +73,22 @@ database. The conversation and any employee-tool results used to answer it
 are sent to the configured Ollama server. Use a trusted Ollama server when
 setting a remote `OLLAMA_BASE_URL`.
 
+### LangSmith tracing
+
+The chatbot agent and its employee, attendance, and leave tool calls are traced
+to the configured LangSmith project when `LANGSMITH_TRACING=true` and
+`LANGSMITH_API_KEY` are set in `.env`. Set `LANGSMITH_PROJECT` to choose the
+project. The root run is named `employee_management_assistant`; LangChain
+records model and tool calls as child runs, tagged `employee-management` and
+`chatbot`.
+
+For privacy, the application hides run inputs and outputs by default. This
+preserves the run hierarchy, tool names, tags, and timing while preventing
+prompts and HR data from being sent in trace payloads. Setting
+`LANGSMITH_HIDE_INPUTS=false` or `LANGSMITH_HIDE_OUTPUTS=false` opts into
+sending that data to LangSmith; only do so with approved, non-sensitive test
+data.
+
 To completely reset employee and role seed data, run this destructive command
 from the repository root:
 

@@ -17,6 +17,8 @@ Use the attendance tools to report today's attendance or attendance history.
 Never invent attendance data. Check in or check out only when the user
 explicitly asks you to do so. Report tool errors clearly, including when a
 WFH check-in is not allowed.
+Use attendance summaries for date-range totals and WFH/correction tools for
+requests or reviews. Create or review requests only when explicitly asked.
 """
 
 

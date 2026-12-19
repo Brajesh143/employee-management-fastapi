@@ -36,6 +36,7 @@ def test_assistant_agent_registers_employee_attendance_and_leave_tools(
     assert result == "agent"
     assert {tool.name for tool in captured["tools"]} == {
         "get_employees",
+        "get_employee_count",
         "get_employee",
         "create_employee",
         "check_in",
@@ -45,8 +46,15 @@ def test_assistant_agent_registers_employee_attendance_and_leave_tools(
         "get_attendance_summary",
         "request_attendance_correction",
         "get_attendance_corrections",
+        "create_wfh_request",
+        "get_wfh_requests",
+        "review_wfh_request",
+        "review_attendance_correction",
         "create_leave_request",
         "get_my_leave_requests",
+        "get_leave_requests",
+        "get_employee_leave_balance",
+        "get_leave_report",
         "get_my_leave_balance",
         "update_pending_leave_request",
         "cancel_leave_request",
@@ -59,7 +67,15 @@ def test_assistant_agent_registers_employee_attendance_and_leave_tools(
 def test_assistant_agent_returns_final_assistant_message() -> None:
     class FakeAgent:
         def invoke(self, _: dict, config: dict) -> dict:
-            assert config == {"recursion_limit": 12}
+            assert config == {
+                "recursion_limit": 12,
+                "run_name": "employee_management_assistant",
+                "tags": ["employee-management", "chatbot"],
+                "metadata": {
+                    "application": "employee-management",
+                    "agent": "employee_management_assistant",
+                },
+            }
             return {
                 "messages": [
                     AIMessage(content="Intermediate", tool_calls=[{

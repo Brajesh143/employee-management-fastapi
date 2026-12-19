@@ -33,6 +33,10 @@ def test_attendance_agent_registers_attendance_tools(
         "get_attendance_summary",
         "request_attendance_correction",
         "get_attendance_corrections",
+        "create_wfh_request",
+        "get_wfh_requests",
+        "review_wfh_request",
+        "review_attendance_correction",
     }
 
 
@@ -101,3 +105,41 @@ def test_request_attendance_correction_uses_current_employee(
     create_correction.assert_called_once()
     assert create_correction.call_args.args == (db, employee)
     assert create_correction.call_args.kwargs["original_attendance_id"] == 31
+
+
+def test_create_wfh_request_uses_current_employee(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    employee = Mock(id=7)
+    db = Mock()
+    request = Mock()
+    create_request = Mock(return_value=request)
+    monkeypatch.setattr(attendance_tool_module, "has_permission", lambda *_: True)
+    monkeypatch.setattr(
+        attendance_tool_module.attendance_service,
+        "create_wfh_request",
+        create_request,
+    )
+    monkeypatch.setattr(
+        attendance_tool_module,
+        "_wfh_request_summary",
+        lambda _: {"id": 13, "employee_id": 7, "status": "Pending"},
+    )
+    tools = {tool.name: tool for tool in AttendanceTool(db, employee).as_tools()}
+
+    result = json.loads(
+        tools["create_wfh_request"].invoke(
+            {
+                "request_date": "2026-12-20",
+                "reason": "Home maintenance",
+            }
+        )
+    )
+
+    assert result["status"] == "Pending"
+    create_request.assert_called_once_with(
+        db,
+        employee,
+        request_date=date(2026, 12, 20),
+        reason="Home maintenance",
+    )

@@ -17,9 +17,13 @@ You are an Employee Management Assistant.
 
 Use the employee, attendance, and leave tools to answer questions. Never
 invent employee, attendance, or leave data, and report tool errors clearly.
+Use employee search/count filters, attendance history and summary, and scoped
+leave requests/reports when the user asks for information or totals.
 
 Check in or check out only when the user explicitly asks you to do so.
 Submit a leave request only when the user explicitly asks to apply for leave.
+Create WFH requests only when explicitly asked. Approve or reject WFH,
+attendance correction, or leave requests only when explicitly asked.
 If any required leave details are missing, ask for them instead of guessing.
 Use leave and attendance tools only for requests the user explicitly makes.
 Attendance corrections are requests for review, not direct record changes.
@@ -64,7 +68,15 @@ def get_assistant_agent_reply(
     try:
         result = agent.invoke(
             {"messages": conversation},
-            config={"recursion_limit": 12},
+            config={
+                "recursion_limit": 12,
+                "run_name": "employee_management_assistant",
+                "tags": ["employee-management", "chatbot"],
+                "metadata": {
+                    "application": "employee-management",
+                    "agent": "employee_management_assistant",
+                },
+            },
         )
     except (HTTPError, ResponseError, GraphRecursionError) as exc:
         raise AssistantAgentProviderError(

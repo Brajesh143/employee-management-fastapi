@@ -12,6 +12,7 @@ from auth.permissions import employee_scope_query, has_permission
 from models.attendance_correction import AttendanceCorrection
 from models.attendence import Attendance
 from models.employee import Employee
+from models.wfh_request import WfhRequest
 from schemas.attendence import CorrectionCreate
 from services import attendance as attendance_service
 
@@ -20,6 +21,13 @@ def _attendance_summary(attendance: Attendance) -> dict[str, Any]:
     return {
         column.key: getattr(attendance, column.key)
         for column in Attendance.__table__.columns
+    }
+
+
+def _wfh_request_summary(request: WfhRequest) -> dict[str, Any]:
+    return {
+        column.key: getattr(request, column.key)
+        for column in WfhRequest.__table__.columns
     }
 
 
@@ -263,6 +271,117 @@ class AttendanceTool:
                 default=str,
             )
 
+        @tool(
+            "create_wfh_request",
+            description=(
+                "Request work from home for the signed-in employee on a future "
+                "or current date. Use only when explicitly asked; provide the "
+                "date and reason. A manager must review the request."
+            ),
+        )
+        def create_wfh_request(
+            request_date: date,
+            reason: Annotated[str, Field(min_length=3, max_length=2000)],
+        ) -> str:
+            """Submit a WFH request for the authenticated employee."""
+            if not has_permission(self.db, self.current_user, "attendance:create"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to request work from home.",
+                )
+
+            request = attendance_service.create_wfh_request(
+                self.db,
+                self.current_user,
+                request_date=request_date,
+                reason=reason,
+            )
+            return json.dumps(_wfh_request_summary(request), default=str)
+
+        @tool(
+            "get_wfh_requests",
+            description=(
+                "List WFH requests visible to the signed-in user, optionally "
+                "filtered by Pending, Approved, or Rejected status."
+            ),
+        )
+        def get_wfh_requests(
+            status_filter: Literal["Pending", "Approved", "Rejected"] | None = None,
+            limit: Annotated[int, Field(ge=1, le=100)] = 50,
+        ) -> str:
+            """Return WFH requests in the caller's access scope."""
+            if not has_permission(self.db, self.current_user, "attendance:read"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to view WFH requests.",
+                )
+
+            requests = attendance_service.list_wfh_requests(
+                self.db,
+                self.current_user,
+                status_filter=status_filter,
+            )
+            return json.dumps(
+                [_wfh_request_summary(request) for request in requests[:limit]],
+                default=str,
+            )
+
+        @tool(
+            "review_wfh_request",
+            description=(
+                "Approve or reject an accessible employee's pending WFH "
+                "request. Use only when the user explicitly asks for a review."
+            ),
+        )
+        def review_wfh_request(
+            request_id: Annotated[int, Field(ge=1)],
+            decision: Literal["approved", "rejected"],
+            comment: Annotated[str | None, Field(max_length=2000)] = None,
+        ) -> str:
+            """Review a WFH request using the attendance service's scope checks."""
+            if not has_permission(self.db, self.current_user, "attendance:wfh"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to review WFH requests.",
+                )
+
+            request = attendance_service.review_wfh_request(
+                self.db,
+                self.current_user,
+                request_id,
+                approved=decision == "approved",
+                comment=comment,
+            )
+            return json.dumps(_wfh_request_summary(request), default=str)
+
+        @tool(
+            "review_attendance_correction",
+            description=(
+                "Approve or reject an accessible employee's pending attendance "
+                "correction. Use only when the user explicitly asks for a review."
+            ),
+        )
+        def review_attendance_correction(
+            correction_id: Annotated[int, Field(ge=1)],
+            decision: Literal["approved", "rejected"],
+            comment: Annotated[str | None, Field(max_length=2000)] = None,
+        ) -> str:
+            """Review an attendance correction using service-level scope checks."""
+            if not has_permission(self.db, self.current_user, "attendance:correct"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to review attendance corrections.",
+                )
+
+            correction = attendance_service.review_correction(
+                self.db,
+                self.current_user,
+                correction_id,
+                approved=decision == "approved",
+                comment=comment,
+            )
+            return json.dumps(_correction_summary(correction), default=str)
+
         return [
             check_in,
             check_out,
@@ -271,6 +390,10 @@ class AttendanceTool:
             get_attendance_summary,
             request_attendance_correction,
             get_attendance_corrections,
+            create_wfh_request,
+            get_wfh_requests,
+            review_wfh_request,
+            review_attendance_correction,
         ]
 
 

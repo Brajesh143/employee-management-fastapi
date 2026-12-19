@@ -57,25 +57,50 @@ class EmployeeTool:
             "get_employees",
             description=(
                 "Get employees the signed-in user is authorized to view. "
-                "Optional filters: name/code/email search and department ID."
+                "Optional filters include name/code/email search, department, "
+                "designation, role, reporting manager, active/status, and "
+                "joining-date range."
             ),
         )
         def get_employees(
             search: Annotated[str | None, Field(max_length=100)] = None,
             department_id: Annotated[int | None, Field(ge=1)] = None,
+            designation_id: Annotated[int | None, Field(ge=1)] = None,
+            role_id: Annotated[int | None, Field(ge=1)] = None,
+            reporting_manager_id: Annotated[int | None, Field(ge=1)] = None,
+            is_active: bool | None = None,
+            employee_status: Annotated[str | None, Field(max_length=20)] = None,
+            joining_date_from: date | None = None,
+            joining_date_to: date | None = None,
             limit: Annotated[int, Field(ge=1, le=50)] = 20,
         ) -> str:
-            """Return a JSON list of employee names and basic work details."""
+            """Return a filtered JSON list of employees in the caller's scope."""
             if not has_permission(self.db, self.current_user, "employee:read"):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="You don't have permission to view employees.",
+                )
+            if (
+                joining_date_from is not None
+                and joining_date_to is not None
+                and joining_date_from > joining_date_to
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="joining_date_from must be on or before joining_date_to.",
                 )
 
             query = employee_crud.employee_query(
                 self.db,
                 q=search,
                 department_id=department_id,
+                designation_id=designation_id,
+                role_id=role_id,
+                reporting_manager_id=reporting_manager_id,
+                is_active=is_active,
+                status=employee_status,
+                joining_date_from=joining_date_from,
+                joining_date_to=joining_date_to,
             )
             query = employee_scope_query(
                 self.db,
@@ -94,6 +119,64 @@ class EmployeeTool:
             )
 
         return get_employees
+
+    def get_employee_count_tool(self) -> BaseTool:
+        @tool(
+            "get_employee_count",
+            description=(
+                "Count employees visible to the signed-in user. Supports "
+                "search, department, designation, role, reporting manager, "
+                "active status, employee status, and joining-date filters."
+            ),
+        )
+        def get_employee_count(
+            search: Annotated[str | None, Field(max_length=100)] = None,
+            department_id: Annotated[int | None, Field(ge=1)] = None,
+            designation_id: Annotated[int | None, Field(ge=1)] = None,
+            role_id: Annotated[int | None, Field(ge=1)] = None,
+            reporting_manager_id: Annotated[int | None, Field(ge=1)] = None,
+            is_active: bool | None = None,
+            employee_status: Annotated[str | None, Field(max_length=20)] = None,
+            joining_date_from: date | None = None,
+            joining_date_to: date | None = None,
+        ) -> str:
+            """Return the number of matching employees the caller can view."""
+            if not has_permission(self.db, self.current_user, "employee:read"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to view employees.",
+                )
+            if (
+                joining_date_from is not None
+                and joining_date_to is not None
+                and joining_date_from > joining_date_to
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="joining_date_from must be on or before joining_date_to.",
+                )
+
+            query = employee_crud.employee_query(
+                self.db,
+                q=search,
+                department_id=department_id,
+                designation_id=designation_id,
+                role_id=role_id,
+                reporting_manager_id=reporting_manager_id,
+                is_active=is_active,
+                status=employee_status,
+                joining_date_from=joining_date_from,
+                joining_date_to=joining_date_to,
+            )
+            query = employee_scope_query(
+                self.db,
+                self.current_user,
+                query,
+                Employee.id,
+            )
+            return json.dumps({"count": query.count()})
+
+        return get_employee_count
 
     def get_employee_tool(self) -> BaseTool:
         @tool(
@@ -242,6 +325,7 @@ class EmployeeTool:
     def as_tools(self) -> list[BaseTool]:
         return [
             self.as_tool(),
+            self.get_employee_count_tool(),
             self.get_employee_tool(),
             self.create_employee_tool(),
         ]

@@ -23,6 +23,7 @@ def test_employee_tools_register_create_employee() -> None:
 
     assert {tool.name for tool in tools} == {
         "get_employees",
+        "get_employee_count",
         "get_employee",
         "create_employee",
     }

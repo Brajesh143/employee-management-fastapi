@@ -1,8 +1,10 @@
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
+
 from auth.jwt import JWTHandler
 
 # Import models explicitly so SQLAlchemy can resolve relationships
@@ -45,6 +47,9 @@ from models.interview import Interview  # noqa: F401
 from core.logging_config import setup_logging
 
 load_dotenv()
+os.environ.setdefault("LANGSMITH_HIDE_INPUTS", "true")
+os.environ.setdefault("LANGSMITH_HIDE_OUTPUTS", "true")
+
 setup_logging()
 
 @asynccontextmanager

@@ -96,6 +96,153 @@ class LeaveTool:
             )
 
         @tool(
+            "get_leave_requests",
+            description=(
+                "List leave requests visible to the signed-in user (own, "
+                "reporting team, or organization according to access scope). "
+                "Optionally filter by employee ID, status, leave type, and "
+                "overlapping date range."
+            ),
+        )
+        def get_leave_requests(
+            employee_id: Annotated[int | None, Field(ge=1)] = None,
+            status_filter: LeaveStatus | None = None,
+            leave_type: LeaveType | None = None,
+            start_date: date | None = None,
+            end_date: date | None = None,
+            limit: Annotated[int, Field(ge=1, le=100)] = 50,
+        ) -> str:
+            """Return leave requests in the caller's access scope."""
+            if not has_permission(self.db, self.current_user, "leave:read"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to view leave requests.",
+                )
+            if (
+                start_date is not None
+                and end_date is not None
+                and start_date > end_date
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="start_date must be on or before end_date.",
+                )
+
+            query = employee_scope_query(
+                self.db,
+                self.current_user,
+                self.db.query(Leave),
+                Leave.employee_id,
+            )
+            if employee_id is not None:
+                query = query.filter(Leave.employee_id == employee_id)
+            if status_filter is not None:
+                query = query.filter(Leave.status == status_filter)
+            if leave_type is not None:
+                query = query.filter(Leave.leave_type == leave_type)
+            if start_date is not None:
+                query = query.filter(Leave.end_date >= start_date)
+            if end_date is not None:
+                query = query.filter(Leave.start_date <= end_date)
+
+            leaves = (
+                query.order_by(Leave.start_date.desc(), Leave.id.desc())
+                .limit(limit)
+                .all()
+            )
+            return json.dumps(
+                [leave_crud.leave_snapshot(leave) for leave in leaves],
+                default=str,
+            )
+
+        @tool(
+            "get_employee_leave_balance",
+            description=(
+                "Get the leave balance for an employee the signed-in user is "
+                "authorized to view. Use the employee ID."
+            ),
+        )
+        def get_employee_leave_balance(
+            employee_id: Annotated[int, Field(ge=1)],
+        ) -> str:
+            """Return an accessible employee's leave balance."""
+            if not has_permission(self.db, self.current_user, "leave:read"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to view leave balance.",
+                )
+            if not can_access_employee(self.db, self.current_user, employee_id):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Leave balance not found.",
+                )
+            employee = (
+                self.db.query(Employee)
+                .filter(Employee.id == employee_id)
+                .first()
+            )
+            if employee is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Leave balance not found.",
+                )
+            return json.dumps(
+                {
+                    "employee_id": employee.id,
+                    "leave_balance": employee.leave_balance,
+                }
+            )
+
+        @tool(
+            "get_leave_report",
+            description=(
+                "Summarize leave requests over an inclusive date range, "
+                "including request and day totals. Results follow the signed-in "
+                "user's employee access scope and may be filtered by status "
+                "or leave type."
+            ),
+        )
+        def get_leave_report(
+            start_date: date,
+            end_date: date,
+            status_filter: LeaveStatus | None = None,
+            leave_type: LeaveType | None = None,
+        ) -> str:
+            """Return a scoped summary of leave requests in a date range."""
+            if not (
+                has_permission(self.db, self.current_user, "report:read")
+                or has_permission(self.db, self.current_user, "report:team:read")
+            ) or not has_permission(self.db, self.current_user, "leave:read"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You don't have permission to view leave reports.",
+                )
+            if start_date > end_date:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="start_date must be on or before end_date.",
+                )
+
+            query = employee_scope_query(
+                self.db,
+                self.current_user,
+                self.db.query(Leave),
+                Leave.employee_id,
+            )
+            report = leave_crud.build_leave_report(
+                self.db,
+                query,
+                start_date=start_date,
+                end_date=end_date,
+                leave_status=status_filter,
+                leave_type=leave_type,
+            )
+            report["leaves"] = [
+                leave_crud.leave_snapshot(leave) for leave in report["leaves"]
+            ]
+            return json.dumps(report, default=str)
+
+        @tool(
             "get_my_leave_balance",
             description="Get the signed-in employee's available leave balance.",
         )
@@ -276,6 +423,9 @@ class LeaveTool:
         return [
             create_leave_request,
             get_my_leave_requests,
+            get_leave_requests,
+            get_employee_leave_balance,
+            get_leave_report,
             get_my_leave_balance,
             update_pending_leave_request,
             cancel_leave_request,
