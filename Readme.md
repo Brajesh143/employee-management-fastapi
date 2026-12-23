@@ -73,6 +73,19 @@ database. The conversation and any employee-tool results used to answer it
 are sent to the configured Ollama server. Use a trusted Ollama server when
 setting a remote `OLLAMA_BASE_URL`.
 
+### Chatbot Redis caching
+
+The chatbot uses Redis when `REDIS_URL` is configured (default:
+`redis://localhost:6379/0`). Employee read-tool results are scoped to the
+signed-in user's permissions and cached for 30 seconds; successful employee
+create, update, exit, and delete operations invalidate those entries. Text-only
+LLM generations are cached for one hour, while model outputs containing tool
+calls are never cached. Final responses are scoped to the signed-in user,
+cached for 30 seconds, and stored only when the agent used read-only tools.
+Redis failures are logged and bypass caching so the chatbot can continue using
+the database and Ollama directly. Redis stores employee data and generated
+responses, so use a trusted, access-controlled Redis instance.
+
 ### LangSmith tracing
 
 The chatbot agent and its employee, attendance, and leave tool calls are traced

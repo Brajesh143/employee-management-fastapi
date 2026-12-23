@@ -12,6 +12,7 @@ from models.role import Role  # noqa: F401
 from models.shift import Shift  # noqa: F401
 from schemas.employee import EmployeeCreate, EmployeeUpdate
 from auth.hashing import Hash
+from core.cache import clear_cache_namespace
 from services.audit import employee_audit_snapshot, write_audit_log
 from services.employee_document_storage import get_document_storage
 
@@ -107,6 +108,8 @@ def create_employee(
     )
     db.commit()
     db.refresh(db_employee)
+    clear_cache_namespace("employee_tool")
+    clear_cache_namespace("final_response")
 
     return db_employee
 
@@ -286,6 +289,8 @@ def update_employee(
     )
     db.commit()
     db.refresh(db_employee)
+    clear_cache_namespace("employee_tool")
+    clear_cache_namespace("final_response")
 
     return db_employee
 
@@ -322,6 +327,8 @@ def exit_employee(
     )
     db.commit()
     db.refresh(db_employee)
+    clear_cache_namespace("employee_tool")
+    clear_cache_namespace("final_response")
 
     return db_employee
 
@@ -351,6 +358,8 @@ def delete_employee(
     )
     db.delete(db_employee)
     db.commit()
+    clear_cache_namespace("employee_tool")
+    clear_cache_namespace("final_response")
     storage = get_document_storage()
     for storage_key in storage_keys:
         storage.delete(storage_key)

@@ -21,7 +21,7 @@ def test_assistant_agent_registers_employee_attendance_and_leave_tools(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict = {}
-    monkeypatch.setattr(assistant_agent, "get_llm", lambda: object())
+    monkeypatch.setattr(assistant_agent, "get_llm", lambda **_: object())
 
     def fake_create_agent(*, model, tools, system_prompt):
         captured["model"] = model
@@ -112,13 +112,13 @@ def test_authenticated_chat_endpoint_returns_agent_reply(
 ) -> None:
     app = FastAPI()
     app.include_router(chatbot.router)
-    app.dependency_overrides[get_current_active_user] = lambda: object()
+    app.dependency_overrides[get_current_active_user] = lambda: Mock(id=1)
     app.dependency_overrides[chatbot.get_db] = lambda: object()
     monkeypatch.setattr(chatbot, "create_assistant_agent", lambda *_: object())
     monkeypatch.setattr(
         chatbot,
         "get_assistant_agent_reply",
-        lambda *_: "Hello!",
+        lambda *_, **__: "Hello!",
     )
 
     response = TestClient(app).post(

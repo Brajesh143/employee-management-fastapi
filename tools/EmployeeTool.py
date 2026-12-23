@@ -14,6 +14,7 @@ from auth.permissions import (
     ensure_role_assignment_allowed,
     has_permission,
 )
+from core.cache import cache_tool_result
 from crud import employee as employee_crud
 from models.employee import Employee
 from schemas.employee import EmployeeCreate
@@ -52,6 +53,26 @@ class EmployeeTool:
         self.db = db
         self.current_user = current_user
 
+    def _employee_result_cache_scope(self) -> dict[str, Any]:
+        if not has_permission(self.db, self.current_user, "employee:read"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You don't have permission to view employees.",
+            )
+        return {
+            "user_id": self.current_user.id,
+            "read_all": has_permission(
+                self.db,
+                self.current_user,
+                "employee:read:all",
+            ),
+            "read_team": has_permission(
+                self.db,
+                self.current_user,
+                "employee:team:read",
+            ),
+        }
+
     def as_tool(self) -> BaseTool:
         @tool(
             "get_employees",
@@ -61,6 +82,10 @@ class EmployeeTool:
                 "designation, role, reporting manager, active/status, and "
                 "joining-date range."
             ),
+        )
+        @cache_tool_result(
+            tool_name="get_employees",
+            scope_provider=self._employee_result_cache_scope,
         )
         def get_employees(
             search: Annotated[str | None, Field(max_length=100)] = None,
@@ -75,11 +100,6 @@ class EmployeeTool:
             limit: Annotated[int, Field(ge=1, le=50)] = 20,
         ) -> str:
             """Return a filtered JSON list of employees in the caller's scope."""
-            if not has_permission(self.db, self.current_user, "employee:read"):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="You don't have permission to view employees.",
-                )
             if (
                 joining_date_from is not None
                 and joining_date_to is not None
@@ -129,6 +149,10 @@ class EmployeeTool:
                 "active status, employee status, and joining-date filters."
             ),
         )
+        @cache_tool_result(
+            tool_name="get_employee_count",
+            scope_provider=self._employee_result_cache_scope,
+        )
         def get_employee_count(
             search: Annotated[str | None, Field(max_length=100)] = None,
             department_id: Annotated[int | None, Field(ge=1)] = None,
@@ -141,11 +165,6 @@ class EmployeeTool:
             joining_date_to: date | None = None,
         ) -> str:
             """Return the number of matching employees the caller can view."""
-            if not has_permission(self.db, self.current_user, "employee:read"):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="You don't have permission to view employees.",
-                )
             if (
                 joining_date_from is not None
                 and joining_date_to is not None
@@ -186,16 +205,14 @@ class EmployeeTool:
                 "if the signed-in user is authorized to view that employee."
             ),
         )
+        @cache_tool_result(
+            tool_name="get_employee",
+            scope_provider=self._employee_result_cache_scope,
+        )
         def get_employee(
             employee_code: Annotated[str, Field(min_length=3, max_length=20)],
         ) -> str:
             """Return basic work details for one employee."""
-            if not has_permission(self.db, self.current_user, "employee:read"):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="You don't have permission to view employees.",
-                )
-
             query = self.db.query(Employee).filter(
                 Employee.employee_code == employee_code.strip()
             )

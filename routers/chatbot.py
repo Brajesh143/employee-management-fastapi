@@ -23,7 +23,11 @@ def chat(
 ) -> ChatResponse:
     try:
         agent = create_assistant_agent(db, current_user)
-        reply = get_assistant_agent_reply(agent, request.messages)
+        reply = get_assistant_agent_reply(
+            agent,
+            request.messages,
+            cache_scope=current_user.id,
+        )
     except LLMConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
